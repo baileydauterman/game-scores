@@ -1,0 +1,229 @@
+:root {
+    /* Neutral on purpose: the strong colors belong to the players (see js/main.js) */
+    color-scheme: dark;
+    --bg: #1b1b1d;
+    --surface: #29292c;
+    --line: #3c3c40;
+    --text: #f3f3f4;
+    --muted: #a6a6ad;
+    --danger: #ff9384;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    height: 100dvh;
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1rem;
+    background: var(--bg);
+    color: var(--text);
+    font: 1rem/1.4 system-ui, sans-serif;
+}
+
+header,
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+header select {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+}
+
+/* Only the rounds scroll, so the leaderboard and buttons stay in view */
+main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#scores {
+    flex: 0 1 auto;
+    min-height: 13rem;
+    overflow: auto;
+}
+
+h2 {
+    margin: 0 0 .5rem;
+    font-size: 1.1rem;
+}
+
+h2 small {
+    color: var(--muted);
+    font-size: .8rem;
+    font-weight: 400;
+}
+
+#empty {
+    margin: auto;
+    color: var(--muted);
+}
+
+table {
+    width: 100%;
+    border-spacing: 0; /* collapsed borders scroll away from sticky cells */
+    font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+    padding: .45rem .6rem;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+}
+
+tbody th {
+    width: 1%;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+thead th {
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+}
+
+#scoresBody tr {
+    cursor: pointer;
+}
+
+#scoresBody tr:hover {
+    background: var(--surface);
+}
+
+#scoresBody button {
+    color: inherit;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+#leaderboard :is(th, td) {
+    padding: .25rem 0;
+    border: 0;
+    font-weight: 600;
+}
+
+#leaderboard th {
+    max-width: 9rem;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#leaderboard td:nth-child(2) {
+    padding: 0 .75rem;
+}
+
+#leaderboard td:last-child {
+    width: 1%;
+}
+
+#leaderboard div {
+    height: .8rem;
+    border-radius: .25rem;
+}
+
+table + h2 {
+    margin-top: 1rem;
+}
+
+button,
+select,
+input,
+textarea {
+    min-height: 2.75rem;
+    padding: .5rem .9rem;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:hover {
+    border-color: var(--muted);
+}
+
+:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+
+.primary {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--bg);
+    font-weight: 600;
+}
+
+.danger {
+    color: var(--danger);
+}
+
+.actions {
+    margin-top: 1rem;
+}
+
+.actions button {
+    flex: 1;
+}
+
+main .actions {
+    margin-top: auto;
+    padding-top: 1rem;
+}
+
+main .primary {
+    flex-basis: 100%;
+}
+
+dialog {
+    width: min(26rem, calc(100% - 2rem));
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    background: var(--bg);
+    color: inherit;
+}
+
+dialog::backdrop {
+    background: rgb(0 0 0 / .6);
+}
+
+label {
+    display: grid;
+    gap: .25rem;
+    margin-bottom: .75rem;
+    overflow-wrap: anywhere;
+}
+
+label :is(input, textarea) {
+    width: 100%;
+}
+
+#roundInputs label {
+    grid-template-columns: 1fr 8rem;
+    align-items: center;
+}

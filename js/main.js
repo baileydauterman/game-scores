@@ -1,304 +1,182 @@
-// Retrieve existing names from localStorage or start with an empty array
-const params = new URLSearchParams(window.location.search);
-const localStorageKey = "gamesDataV2"
-let gm = GameManager.fromKey(localStorageKey);
+const storageKey = "gamesDataV3";
+const $ = id => document.getElementById(id);
 
-// DOM Elements
-const gameSelector = document.getElementById("gameSelection");
-const playersList = document.getElementById("playersList");
-const scoresTablesHeaders = document.getElementById("scoresTableHeaders");
-const scoresTableBody = document.getElementById("scoresTableBody");
-const leaderboardTable = document.getElementById("leaderboardTableBody");
-const titleElement = document.getElementsByTagName("title")[0];
-const leaderboardSection = document.getElementById("leaderboardSection");
-const scoresSection = document.getElementById("scoresSection");
+const state = JSON.parse(localStorage.getItem(storageKey)) ?? loadV2();
+const selectedGame = () => state.games[state.selected];
 
-if (params.size >= 3) {
-  let g = new Game();
-  g.name = params.get("game");
-  params.get("players").split(",").forEach(p => {
-    if (p === undefined) {
-      return;
-    }
-    g.addPlayer(p);
-  });
+// ponytail: colors repeat after 8 players; names are always shown beside them
+const colors = ["#7db8ff", "#ff9384", "#ffd166", "#7ddba3", "#c9a2ff", "#6fe0e6", "#ff9ed8", "#ffab5e"];
+const playerColor = p => colors[p % colors.length];
 
-  params.keys().forEach(k => {
-    if (k === "game" || k === "players") {
-      return;
-    }
-
-    let count = 0;
-    round = new Round();
-    params.get(k).split(',').forEach(s => {
-      if (s === undefined) {
-        return;
-      }
-      round.addScoreForPlayer(g.players[count++].name, parseFloat(s));
-    });
-    g.addRound(round);
-  });
-
-  gm.addGame(g);
+// Converts the previous storage format. The old key is left in place as a backup.
+function loadV2() {
+  const old = JSON.parse(localStorage.getItem("gamesDataV2"));
+  return {
+    selected: 0,
+    games: (old?.games ?? []).map(g => ({
+      name: g.name,
+      players: g.players.map(p => p.name),
+      rounds: g.rounds.map(r => r.scores.map(s => s.score || 0)),
+    })),
+  };
 }
 
-function writeGamesToLocalStorage() {
-  localStorage.setItem(localStorageKey, JSON.stringify(gm));
+function addGame(game) {
+  state.selected = state.games.push(game) - 1;
 }
 
-function renderGamesInSelector() {
-  gameSelector.innerHTML = "";
-  let counter = 1;
-  let gameName = params.get("name")
+function importSharedGame() {
+  const hash = location.hash.slice(1);
+  const isOldLink = new URLSearchParams(location.search).has("players");
+  if (!hash && !isOldLink) return;
 
-  gm.games.forEach(g => {
-    let option = document.createElement("option");
-    if (counter - 1 === gm.selectedGame) {
-      option.selected = true;
-    }
-    option.value = counter++;
-    option.text = g.name;
-    gameSelector.appendChild(option);
-  });
-}
-
-function renderScores() {
-  let game = gm.getSelectedGame();
-  scoresTableBody.innerHTML = '';
-
-  if (game) {
-    scoresSection.classList.remove("visually-hidden");
-    scoresTablesHeaders.innerHTML = '<th scope="col">#</th>';
-
-    game.players.forEach(p => {
-      let playerHeader = document.createElement("th");
-      playerHeader.scope = "col";
-      let playerHeaderCell = document.createTextNode(p.name);
-      playerHeader.appendChild(playerHeaderCell);
-      scoresTablesHeaders.appendChild(playerHeader);
-    });
-
-    let counter = 1;
-
-    game.rounds.forEach(round => {
-      let tr = document.createElement("tr");
-      let th = document.createElement("th");
-      th.scope = "row";
-      th.textContent = counter++;
-
-      tr.appendChild(th);
-
-      round.scores.forEach(r => {
-        let td = document.createElement("td");
-        td.textContent = r.score;
-        tr.appendChild(td);
-      })
-
-      scoresTableBody.appendChild(tr);
-    });
-  } else {
-    scoresSection.classList.add("visually-hidden");
+  try {
+    addGame(hash ? decodeGame(hash) : decodeOldLink(location.search));
+  } catch {
+    alert("That share link is incomplete, so the game couldn't be loaded.");
   }
+  // Clear the link so a refresh doesn't import the game again
+  history.replaceState(null, "", location.pathname);
 }
 
-function renderLeaderboard() {
-  let game = gm.getSelectedGame();
-  leaderboardTable.innerHTML = '';
-
-  if (game) {
-    leaderboardSection.classList.remove("visually-hidden");
-    let counter = 1;
-
-    const entries = Object.entries(game.leaderboard);
-    entries.sort((a, b) => b[1] - a[1]);
-    const sortedScores = Object.fromEntries(entries);
-
-    Object.keys(sortedScores).forEach(player => {
-      let tr = document.createElement("tr");
-      let th = document.createElement("th");
-      th.scope = "row";
-      th.textContent = counter++;
-
-      tr.appendChild(th);
-
-      let td = document.createElement("td");
-
-      if (counter === 2) {
-        td.textContent = "👑 " + player;
-      } else {
-        td.textContent = player;
-      }
-
-      tr.appendChild(td);
-
-      td = document.createElement("td");
-      score = parseFloat(sortedScores[player]);
-      td.textContent = score;
-
-      tr.appendChild(td);
-
-      leaderboardTable.appendChild(tr);
-    });
-  } else {
-    leaderboardSection.classList.add("visually-hidden");
-  }
+function tableRow(heading, cells) {
+  const tr = document.createElement("tr");
+  const th = document.createElement("th");
+  th.scope = "row";
+  th.textContent = heading;
+  tr.append(th, ...cells.map(text => {
+    const td = document.createElement("td");
+    td.textContent = text;
+    return td;
+  }));
+  return tr;
 }
 
-function renderAllViews() {
-  if (gm.getSelectedGame()) {
-    titleElement.textContent = gm.getSelectedGame().name + " - Game Scores";
-  } else {
-    titleElement.textContent = "Game Scores";
-  }
-  renderGamesInSelector();
-  renderScores();
-  renderLeaderboard();
+function render() {
+  const game = selectedGame();
+  localStorage.setItem(storageKey, JSON.stringify(state));
 
-  writeGamesToLocalStorage();
+  document.title = game ? `${game.name} - Game Scores` : "Game Scores";
+  $("gameSelect").replaceChildren(
+    ...state.games.map((g, i) => new Option(g.name, i, false, i === state.selected)));
+  $("gameSelect").disabled = !game;
+  $("empty").hidden = !!game;
+  $("game").hidden = !game;
+  if (!game) return;
+
+  $("scoresHead").replaceChildren(...["#", ...game.players].map((text, i) => {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = text;
+    if (i) th.style.color = playerColor(i - 1);
+    return th;
+  }));
+  $("scoresBody").replaceChildren(...game.rounds.map((round, i) => {
+    const button = document.createElement("button");
+    button.textContent = i + 1;
+    button.ariaLabel = `Edit round ${i + 1}`;
+    const tr = tableRow("", round);
+    tr.firstChild.append(button);
+    tr.addEventListener("click", () => openRound(i)); // also catches the button's click
+    return tr;
+  }));
+
+  const standings = game.players
+    // toFixed hides float noise such as 0.1 + 0.2 = 0.30000000000000004
+    .map((name, p) => ({ name, p, total: +game.rounds.reduce((sum, r) => sum + r[p], 0).toFixed(6) }))
+    .sort((a, b) => b.total - a.total);
+  // Bars start at zero, or at the lowest total when it's negative, so a longer bar is always ahead
+  const low = Math.min(0, standings.at(-1).total);
+  const range = standings[0].total - low || 1;
+  $("leaderboard").replaceChildren(...standings.map(({ name, p, total }) => {
+    const tr = tableRow(name, ["", total]);
+    const bar = document.createElement("div");
+    bar.style.width = `${(total - low) / range * 100}%`;
+    bar.style.background = playerColor(p);
+    tr.cells[0].style.color = playerColor(p);
+    tr.cells[1].append(bar);
+    return tr;
+  }));
+
+  // Last, once the leaderboard has taken its space
+  $("scores").scrollTop = $("scores").scrollHeight;
 }
 
-renderAllViews();
+$("gameSelect").addEventListener("change", e => {
+  state.selected = e.target.selectedIndex;
+  render();
+});
 
-let newPlayers = [];
-const newGameAddPlayerButton = document.getElementById("addPlayerToNewGameBtn");
-const newGameAddPlayerInput = document.getElementById("newGameAddPlayerInput");
+$("newGame").addEventListener("click", () => $("gameDialog").showModal());
 
-function addNewPlayerToNewGameList() {
-  let playerNameInput = document.getElementById("newGameAddPlayerInput");
-  let playerName = playerNameInput.value.trim();
+$("gameForm").addEventListener("submit", e => {
+  const name = $("gameName").value.trim();
+  const players = [...new Set($("gamePlayers").value.split("\n").map(p => p.trim()).filter(Boolean))];
+  if (!name || !players.length) return e.preventDefault();
 
-  if (playerName !== "" && newPlayers.indexOf(playerName) === -1) {
-    newPlayers.push(playerName);
-    playerNameInput.textContent = "";
-    let player = document.createElement("li");
-    player.classList.add("list-group-item");
-    player.textContent = playerName;
-    playersList.appendChild(player);
-    playerNameInput.value = "";
-  }
+  addGame({ name, players, rounds: [] });
+  e.target.reset();
+  render();
+});
+
+let editing; // index of the round in the dialog; one past the end means a new round
+
+function openRound(index) {
+  const { players, rounds } = selectedGame();
+  editing = index;
+  $("roundDialogTitle").textContent = rounds[index] ? `Edit round ${index + 1}` : "Add round";
+  $("roundInputs").replaceChildren(...players.map((name, p) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    // No inputMode: iOS's decimal keypad has no minus key
+    input.type = "number";
+    input.step = "any";
+    input.placeholder = "0";
+    input.value = rounds[index]?.[p] ?? "";
+    input.addEventListener("focus", () => input.select());
+    label.style.color = playerColor(p);
+    label.append(name, input);
+    return label;
+  }));
+  $("roundDialog").showModal();
 }
 
-newGameAddPlayerButton.addEventListener("click", addNewPlayerToNewGameList);
-newGameAddPlayerInput.addEventListener("keydown", function (e) {
-  if (e.key === "Enter") {
-    addNewPlayerToNewGameList();
+$("addRound").addEventListener("click", () => openRound(selectedGame().rounds.length));
+
+$("saveRound").addEventListener("click", () => {
+  const inputs = [...$("roundInputs").querySelectorAll("input")];
+  const { rounds } = selectedGame();
+  const isNew = editing === rounds.length;
+  const scrollTop = $("scores").scrollTop;
+  rounds[editing] = inputs.map(i => parseFloat(i.value) || 0);
+  $("roundDialog").close();
+  render();
+  if (!isNew) $("scores").scrollTop = scrollTop; // stay at the edited round
+});
+
+$("copyLink").addEventListener("click", async () => {
+  const url = `${location.origin}${location.pathname}#${encodeGame(selectedGame())}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    $("copyLink").textContent = "Copied!";
+    setTimeout(() => $("copyLink").textContent = "Copy link", 2000);
+  } catch {
+    prompt("Copy this link:", url);
   }
 });
 
-const newGameNameInput = document.getElementById("newGameNameInput");
-const createNewGameButton = document.getElementById("createNewGameInModal");
-const closeNewGameModalButton = document.getElementById("closeNewGameModal");
-createNewGameButton.addEventListener("click", function () {
-  if (newGameNameInput.value === "" || newPlayers.length < 1) {
-    return;
-  }
-
-  let name = newGameNameInput.value
-  gm.addGameAndPlayers(name, newPlayers);
-
-  playersList.innerHTML = "";
-  newGameNameInput.value = "";
-  newPlayers = []
-
-  renderAllViews();
-  closeNewGameModalButton.click();
+$("deleteGame").addEventListener("click", () => {
+  if (!confirm(`Delete "${selectedGame().name}" and all its scores? This can't be undone.`)) return;
+  state.games.splice(state.selected, 1);
+  state.selected = 0;
+  render();
 });
 
-gameSelector.addEventListener("change", function () {
-  gm.changeSelectedGame(gameSelector.selectedIndex);
-  renderAllViews();
+// A link pasted into an already open tab only changes the hash, without a reload
+addEventListener("hashchange", () => {
+  importSharedGame();
+  render();
 });
 
-const newRoundModal = document.getElementById("newRoundModal");
-const newRoundModalButtonOpen = document.getElementById("addRoundToGame");
-const newRoundModalBody = document.getElementById("newRoundModalBody");
-const newRoundModalSubmitButton = document.getElementById("submitNewRoundModalButton");
-const newRoundModalCloseButton = document.getElementById("closeNewRoundModalButton");
-
-newRoundModalButtonOpen.addEventListener("click", function () {
-  let game = gm.getSelectedGame();
-  newRoundModalBody.innerHTML = "";
-
-  if (game) {
-    game.players.forEach(p => {
-      let div = document.createElement("div");
-      div.className = "input-group mb-3";
-
-      let span = document.createElement("span");
-      span.className = "input-group-text";
-      span.textContent = p.name;
-
-      let input = document.createElement("input");
-      input.type = "number";
-      input.inputmode = "decimal";
-      input.pattern = "(-?[0-9]+([\.,][0-9]+)?)"
-      input.classList = "form-control";
-      input.placeholder = 0;
-
-      div.appendChild(span);
-      div.appendChild(input);
-
-      newRoundModalBody.appendChild(div);
-    });
-  }
-});
-
-newRoundModalSubmitButton.addEventListener("click", function () {
-  let nodes = document.querySelectorAll("#newRoundModalBody div");
-  let round = new Round();
-
-  nodes.forEach(n => {
-    let player = n.querySelector("span").textContent;
-    let score = n.querySelector("input").value;
-
-    if (score === "") {
-      score = 0;
-    }
-
-    round.addScoreForPlayer(player, score);
-  });
-
-  let game = gm.getSelectedGame();
-  game.addRound(round);
-
-  renderAllViews();
-  newRoundModalCloseButton.click();
-});
-
-const copyGameLinkButton = document.getElementById("copyGameLinkButton");
-const toastLiveExample = document.getElementById('liveToast')
-const toastBootstrap = bootstrap.Toast.getOrCreateInstance(toastLiveExample);
-
-copyGameLinkButton.addEventListener("click", function () {
-  let game = gm.getSelectedGame();
-
-  if (game) {
-    let parameters = new URLSearchParams();
-    parameters.set("game", game.name);
-    parameters.set("players", game.getPlayers());
-
-    game.rounds.forEach(r => {
-      let scores = [];
-
-      r.scores.forEach(p => {
-        scores.push(p.score);
-      });
-
-      parameters.set(new Date(r.date).getTime(), scores);
-    });
-
-    let url = window.location.href + '?' + parameters.toString();
-    navigator.clipboard.writeText(url);
-
-    toastBootstrap.show();
-  }
-});
-
-const deleteCurrentGameButton = document.getElementById("deleteGameButton");
-const closeDeleteGameModalButton = document.getElementById("closeDeleteGameModalButton");
-
-deleteCurrentGameButton.addEventListener("click", function () {
-  gm.deleteSelectedGame();
-  renderAllViews();
-  closeDeleteGameModalButton.click();
-});
+importSharedGame();
+render();
